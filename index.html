@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111126" />
+  <title>Mystery Box — Friends Edition</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="shell">
+    <header class="top"><div class="brand">🎁 MYSTERY BOX</div><span class="tag">FRIENDS EDITION</span></header>
+    <section id="welcome" class="panel">
+      <p class="eyebrow">ONE ROOM. TWELVE BOXES. UNLIMITED CHAOS.</p>
+      <h1>Ready to test<br><span>your luck?</span></h1>
+      <p class="muted">Join your friends, pick a box, and reveal a Truth or Dare.</p>
+      <label>Your display name<input id="playerName" maxlength="20" placeholder="e.g. Rahul" autocomplete="nickname"></label>
+      <label>Room code<input id="roomCode" maxlength="8" placeholder="Enter room code" autocapitalize="characters"></label>
+      <button id="joinBtn" class="primary">Join the room →</button>
+      <div class="or">— OR —</div>
+      <button id="createBtn" class="secondary">Create a new room</button>
+      <p id="welcomeMsg" class="message"></p>
+    </section>
+
+    <section id="lobby" class="panel hidden">
+      <div class="row between"><div><p class="eyebrow">YOUR GAME ROOM</p><h2 id="roomTitle">Room</h2></div><button id="copyInvite" class="small">Copy invite</button></div>
+      <div class="room-code">ROOM CODE: <strong id="roomCodeDisplay"></strong></div>
+      <div class="row between"><h3>Players in the room</h3><span id="playerCount" class="count">0 players</span></div>
+      <div id="players" class="players"></div>
+      <p class="muted tiny">Choose a box when you're ready. Your name is visible to everyone in this room.</p>
+      <div id="boxes" class="boxes"></div>
+      <p id="lobbyMsg" class="message"></p>
+      <button id="leaveBtn" class="text-button">Leave room</button>
+    </section>
+
+    <section id="result" class="panel hidden">
+      <p class="eyebrow">YOUR MYSTERY BOX</p>
+      <div class="big-gift">🎁</div>
+      <h2 id="challengeType">TRUTH</h2>
+      <p id="challengeText" class="challenge"></p>
+      <p class="muted tiny">Keep it fun and respectful. You can skip any challenge.</p>
+      <div class="row">
+        <button id="completeBtn" class="primary">Completed ✓</button>
+        <button id="skipBtn" class="secondary">Skip</button>
+      </div>
+      <button id="backBtn" class="text-button">Back to room</button>
+      <p id="resultMsg" class="message"></p>
+    </section>
+
+    <section id="admin" class="panel hidden">
+      <div class="row between"><div><p class="eyebrow">ROOM OWNER</p><h2>Admin dashboard</h2></div><span class="tag">PRIVATE VIEW</span></div>
+      <div class="stats"><div><strong id="adminPlayers">0</strong><span>Players joined</span></div><div><strong id="adminDone">0</strong><span>Challenges completed</span></div></div>
+      <h3>Player activity</h3>
+      <div id="adminList" class="admin-list"></div>
+      <button id="closeAdmin" class="secondary">Close dashboard</button>
+    </section>
+
+    <footer>Made for friends · Play kindly · Pass is always allowed</footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

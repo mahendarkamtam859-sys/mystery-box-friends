@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{roomId} {
+      // Demo rules: allow room joining and live updates. Use Firebase App Check
+      // and stronger authenticated rules before using this for a large public audience.
+      allow read, create, update: if true;
+      match /plays/{playId} {
+        allow read, create, update: if true;
+      }
+    }
+  }
+}
