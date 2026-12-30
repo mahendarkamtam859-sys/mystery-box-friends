@@ -15,7 +15,6 @@ import {
   updateDoc,
   onSnapshot,
   collection,
-  addDoc,
   serverTimestamp,
   query,
   orderBy
@@ -44,37 +43,35 @@ let currentChallengeId = null;
 let unsubs = [];
 
 const challenges = [
-  ["TRUTH", "What is the funniest thing that happened to you in school?"],
-  ["DARE", "Say the alphabet backwards as far as you can in 15 seconds."],
-  ["TRUTH", "Which school subject would you delete for one day, and why?"],
-  ["DARE", "Send a voice note saying Breaking News like a reporter."],
-  ["TRUTH", "What is one harmless silly habit you have?"],
-  ["DARE", "Make up a dramatic movie title about your class."],
-  ["TRUTH", "Who in this group is most likely to become famous?"],
-  ["DARE", "Describe your day using only three emojis."],
-  ["TRUTH", "What is the funniest excuse you've heard for being late?"],
-  ["DARE", "Do your best robot impression for 10 seconds."],
-  ["TRUTH", "If your friend group had a school award, what would it be?"],
-  ["DARE", "Invent a new nickname for yourself and explain it."]
+  ["TRUTH", "Who was your first crush? Tell us their name or initials."],
+  ["DARE", "Act like your crush just sent you a message. Show your reaction."],
+  ["TRUTH", "Whose Instagram profile do you secretly check most often?"],
+  ["DARE", "Give yourself the most ridiculous Instagram bio. Keep it for 24 hours if you like it."],
+  ["TRUTH", "Have you ever posted a story just to get one particular person's attention?"],
+  ["DARE", "Act like a South Indian movie hero making a dramatic entry for 20 seconds."],
+  ["TRUTH", "Have you ever liked someone but pretended you didn't?"],
+  ["DARE", "Give three people in this group funny nicknames."],
+  ["TRUTH", "What's the biggest funny lie you've told your best friend?"],
+  ["DARE", "Promote an ordinary water bottle like a famous Instagram influencer."],
+  ["TRUTH", "Which friend sends the most unnecessary reels?"],
+  ["DARE", "Give a breaking-news report about the funniest incident in your group."],
+  ["TRUTH", "Have you ever regretted sending a message immediately after sending it?"],
+  ["DARE", "Describe everyone in this group using one emoji each."]
 ];
 
-// Firebase authentication
+// Authentication
 const authReady = new Promise((resolve, reject) => {
   let unsubscribe = () => {};
 
-  unsubscribe = onAuthStateChanged(
-    auth,
-    user => {
-      if (user) {
-        playerId = user.uid;
-        unsubscribe();
-        resolve(user.uid);
-      } else {
-        signInAnonymously(auth).catch(reject);
-      }
-    },
-    reject
-  );
+  unsubscribe = onAuthStateChanged(auth, user => {
+    if (user) {
+      playerId = user.uid;
+      unsubscribe();
+      resolve(user.uid);
+    } else {
+      signInAnonymously(auth).catch(reject);
+    }
+  }, reject);
 });
 
 function show(id) {
@@ -96,11 +93,78 @@ function stopListeners() {
   unsubs = [];
 }
 
+function playRef() {
+  return doc(db, "rooms", roomId, "plays", playerId);
+}
+
+function formatDate(value) {
+  if (!value) return "Time not available";
+
+  const date = value.toDate
+    ? value.toDate()
+    : new Date(value);
+
+  return date.toLocaleString("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
+// Display boxes and enforce the one-selection rule in the UI.
+async function renderBoxes() {
+  const container = $("boxes");
+  container.innerHTML = "";
+
+  let selected = null;
+
+  try {
+    const snapshot = await getDoc(playRef());
+    if (snapshot.exists()) selected = snapshot.data();
+  } catch (error) {
+    msg("lobbyMsg", "Could not check your selection: " + error.message);
+    return;
+  }
+
+  challenges.forEach((challenge, index) => {
+    const button = document.createElement("button");
+    button.className = "box";
+    button.textContent =
+      selected
+        ? (selected.box === index + 1 ? "✓" : "🔒")
+        : "🎁";
+
+    button.dataset.number = index + 1;
+    button.disabled = !!selected;
+
+    if (selected && selected.box === index + 1) {
+      button.classList.add("selected");
+    }
+
+    button.addEventListener("click", () => {
+      openBox(index).catch(error =>
+        msg("lobbyMsg", error.message)
+      );
+    });
+
+    container.append(button);
+  });
+
+  if (selected) {
+    msg(
+      "lobbyMsg",
+      `You already selected Box ${selected.box}. Your selection is locked.`
+    );
+  }
+}
+
 function listenRoom() {
   const unsubscribe = onSnapshot(
     doc(db, "rooms", roomId),
-    snapshot => {
-      if (!snapshot.exists()) return;
+    async snapshot => {
+      if (!snapshot.exists()) {
+        msg("lobbyMsg", "This room no longer exists.");
+        return;
+      }
 
       const room = snapshot.data();
 
@@ -121,7 +185,8 @@ function listenRoom() {
         status.className = "status";
         status.textContent =
           person.status === "completed" ? "✓ Completed" :
-          person.status === "playing" ? "Playing" : "Joined";
+          person.status === "playing" ? "Playing" :
+          person.status === "skipped" ? "Skipped" : "Joined";
 
         el.append(name, status);
         $("players").append(el);
@@ -130,20 +195,7 @@ function listenRoom() {
       $("playerCount").textContent =
         `${Object.keys(people).length} player${Object.keys(people).length === 1 ? "" : "s"}`;
 
-      $("boxes").innerHTML = "";
-
-      challenges.forEach((challenge, index) => {
-        const button = document.createElement("button");
-        button.className = "box";
-        button.textContent = "🎁";
-        button.dataset.number = index + 1;
-        button.addEventListener("click", () => {
-          openBox(index).catch(error =>
-            msg("lobbyMsg", error.message)
-          );
-        });
-        $("boxes").append(button);
-      });
+      await renderBoxes();
 
       if (isOwner) renderAdmin(room);
     },
@@ -153,6 +205,7 @@ function listenRoom() {
   unsubs.push(unsubscribe);
 }
 
+// Only the host can read the complete activity list.
 function listenPlays() {
   if (!isOwner) return;
 
@@ -164,7 +217,10 @@ function listenPlays() {
   const unsubscribe = onSnapshot(
     playsQuery,
     snapshot => {
-      window.__plays = snapshot.docs.map(item => item.data());
+      window.__plays = snapshot.docs.map(item => ({
+        id: item.id,
+        ...item.data()
+      }));
 
       getDoc(doc(db, "rooms", roomId)).then(snapshot => {
         if (snapshot.exists() && isOwner) {
@@ -186,9 +242,7 @@ function enterRoom() {
 
   listenRoom();
 
-  if (isOwner) {
-    listenPlays();
-  }
+  if (isOwner) listenPlays();
 }
 
 async function createRoom() {
@@ -263,33 +317,51 @@ async function openBox(index) {
   await authReady;
 
   const roomRef = doc(db, "rooms", roomId);
-  const snapshot = await getDoc(roomRef);
+  const roomSnapshot = await getDoc(roomRef);
 
-  if (!snapshot.exists()) return;
+  if (!roomSnapshot.exists()) {
+    msg("lobbyMsg", "Room not found.");
+    return;
+  }
 
-  const room = snapshot.data();
+  const room = roomSnapshot.data();
 
   if (!room.players?.[playerId]) {
     msg("lobbyMsg", "You are not a member of this room.");
     return;
   }
 
+  const myPlayRef = playRef();
+
+  // A player can have only one play document in this room.
+  const previous = await getDoc(myPlayRef);
+
+  if (previous.exists()) {
+    const saved = previous.data();
+
+    currentChallengeId = playerId;
+    $("challengeType").textContent = saved.type;
+    $("challengeText").textContent = saved.challenge;
+    msg("resultMsg", "Your box is already locked. You cannot choose another.");
+    show("result");
+    return;
+  }
+
   const [type, challenge] = challenges[index];
 
-  const item = await addDoc(
-    collection(db, "rooms", roomId, "plays"),
-    {
-      playerId,
-      name: playerName,
-      box: index + 1,
-      type,
-      challenge,
-      status: "playing",
-      createdAt: serverTimestamp()
-    }
-  );
+  // Fixed document ID = player UID.
+  // Firestore rules must reject updates to an existing play.
+  await setDoc(myPlayRef, {
+    playerId,
+    name: playerName,
+    box: index + 1,
+    type,
+    challenge,
+    status: "playing",
+    createdAt: serverTimestamp()
+  });
 
-  currentChallengeId = item.id;
+  currentChallengeId = playerId;
 
   await updateDoc(roomRef, {
     [`players.${playerId}.status`]: "playing"
@@ -315,28 +387,31 @@ async function mark(status) {
 
   await updateDoc(doc(db, "rooms", roomId), {
     [`players.${playerId}.status`]:
-      status === "completed" ? "completed" : "joined"
+      status === "completed" ? "completed" : "skipped"
   });
 
   msg(
     "resultMsg",
     status === "completed"
       ? "Challenge marked completed!"
-      : "Challenge skipped. No pressure!"
+      : "Challenge skipped."
   );
 }
 
 function renderAdmin(room) {
   const people = Object.entries(room.players || {});
-
-  $("adminPlayers").textContent = people.length;
-
   const plays = window.__plays || [];
 
+  $("adminPlayers").textContent = people.length;
   $("adminDone").textContent =
     plays.filter(play => play.status === "completed").length;
 
-  $("adminList").innerHTML = "";
+  const list = $("adminList");
+  list.innerHTML = "";
+
+  const heading = document.createElement("h3");
+  heading.textContent = "Players";
+  list.append(heading);
 
   people.forEach(([id, person]) => {
     const el = document.createElement("div");
@@ -350,10 +425,47 @@ function renderAdmin(room) {
     status.className = "status";
     status.textContent =
       person.status === "completed" ? "Completed" :
-      person.status === "playing" ? "Playing" : "Joined";
+      person.status === "playing" ? "Playing" :
+      person.status === "skipped" ? "Skipped" : "Joined";
 
     el.append(name, status);
-    $("adminList").append(el);
+    list.append(el);
+  });
+
+  const activityHeading = document.createElement("h3");
+  activityHeading.textContent = "Box selection activity";
+  list.append(activityHeading);
+
+  if (!plays.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No boxes selected yet.";
+    list.append(empty);
+  }
+
+  plays.forEach(play => {
+    const card = document.createElement("div");
+    card.className = "admin-player";
+
+    const details = document.createElement("div");
+
+    const title = document.createElement("strong");
+    title.textContent = `${play.name} — Box ${play.box}`;
+
+    const type = document.createElement("p");
+    type.textContent = play.type;
+
+    const challenge = document.createElement("p");
+    challenge.textContent = play.challenge;
+
+    const time = document.createElement("small");
+    time.textContent = "Selected: " + formatDate(play.createdAt);
+
+    const status = document.createElement("p");
+    status.textContent = "Status: " + play.status;
+
+    details.append(title, type, challenge, time, status);
+    card.append(details);
+    list.append(card);
   });
 }
 
@@ -384,6 +496,7 @@ $("leaveBtn").onclick = () => {
   stopListeners();
   roomId = null;
   isOwner = false;
+  currentChallengeId = null;
   show("welcome");
 };
 
