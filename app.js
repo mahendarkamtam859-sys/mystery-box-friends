@@ -317,12 +317,52 @@ async function openBox(index) {
   await authReady;
 
   const roomRef = doc(db, "rooms", roomId);
-  const roomSnapshot = await getDoc(roomRef);
+  const roomSnap = await getDoc(roomRef);
 
-  if (!roomSnapshot.exists()) {
+  if (!roomSnap.exists()) {
     msg("lobbyMsg", "Room not found.");
     return;
   }
+
+  const room = roomSnap.data();
+
+  if (!room.players?.[playerId]) {
+    msg("lobbyMsg", "You are not a member of this room.");
+    return;
+  }
+
+  const playRef = doc(db, "rooms", roomId, "plays", playerId);
+  const existingPlay = await getDoc(playRef);
+
+  if (existingPlay.exists()) {
+    msg("lobbyMsg", "You have already selected a box!");
+    return;
+  }
+
+  const [type, challenge] = challenges[index];
+
+  await setDoc(playRef, {
+    playerId,
+    name: playerName,
+    box: index + 1,
+    type,
+    challenge,
+    status: "playing",
+    createdAt: serverTimestamp()
+  });
+
+  currentChallengeId = playerId;
+
+  await updateDoc(roomRef, {
+    [`players.${playerId}.status`]: "playing"
+  });
+
+  $("challengeType").textContent = type;
+  $("challengeText").textContent = challenge;
+
+  msg("resultMsg", "");
+  show("result");
+}
 
   const room = roomSnapshot.data();
 
